@@ -1,0 +1,44 @@
+# Builds the package from the flake and runs it. Also writes flake.lock when it is missing.
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write        # to commit flake.lock the first time
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: macos-26        # the executable needs macOS 26.2 or later
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v31
+      - name: Evaluate
+        run: nix flake check --all-systems --no-build
+      - name: Build
+        run: nix build .#luoke-engine --print-build-logs
+      - name: Run it
+        run: |
+          sw_vers -productVersion
+          want=$(python3 -c 'import json; print(json.load(open("sources.json"))["luoke-engine"]["version"])')
+          got=$(./result/bin/luoke-engine --version)
+          [ "$got" = "$want" ] || { echo "::error::--version answered '$got', not $want"; exit 1; }
+          codesign --verify --strict ./result/bin/luoke-engine
+          [ "$(nix run . -- --version)" = "$want" ]
+      - name: Commit flake.lock if it is new
+        if: github.event_name != 'pull_request'
+        run: |
+          git add flake.lock
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "flake.lock"
+          git push -q

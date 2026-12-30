@@ -1,0 +1,38 @@
+# Keeps sources.json at the latest release of luokelabs/luoke-engine. Runs every hour and on demand;
+# it commits only when the version or the checksum of the release archive changed, and then starts the check.
+name: Update sources
+
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write        # to start check.yml: a push made with this token does not start it
+
+concurrency:
+  group: bump
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./bump.py
+      - name: Commit and start the check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet; then exit 0; fi
+          ver=$(python3 -c 'import json; print(json.load(open("sources.json"))["luoke-engine"]["version"])')
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -am "luoke-engine $ver"
+          git push -q
+          gh workflow run check.yml -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
