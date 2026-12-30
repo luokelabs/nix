@@ -1,4 +1,4 @@
-# Builds the package from the flake and runs it. Also writes flake.lock when it is missing.
+# Evaluates the flake, then builds the package on a Mac and runs it. Also writes flake.lock when it is missing.
 name: Check
 
 on:
@@ -12,17 +12,39 @@ permissions:
 
 concurrency:
   group: check-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  check:
+  # Evaluation needs no Mac, so mistakes in the flake show up without waiting for one.
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v31
+      - name: Evaluate
+        run: |
+          nix flake check --all-systems --no-build
+          nix eval --raw .#packages.aarch64-darwin.luoke-engine.drvPath; echo
+          nix eval --raw .#packages.aarch64-darwin.luoke-engine.version; echo
+          nix flake show --all-systems
+      - name: Commit flake.lock if it is new
+        if: github.event_name != 'pull_request'
+        run: |
+          git add flake.lock
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -m "flake.lock"
+          git push -q
+
+  build:
+    needs: evaluate
     runs-on: macos-26        # the executable needs macOS 26.2 or later
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v31
-      - name: Evaluate
-        run: nix flake check --all-systems --no-build
       - name: Build
         run: nix build .#luoke-engine --print-build-logs
       - name: Run it
@@ -33,12 +55,3 @@ jobs:
           [ "$got" = "$want" ] || { echo "::error::--version answered '$got', not $want"; exit 1; }
           codesign --verify --strict ./result/bin/luoke-engine
           [ "$(nix run . -- --version)" = "$want" ]
-      - name: Commit flake.lock if it is new
-        if: github.event_name != 'pull_request'
-        run: |
-          git add flake.lock
-          if git diff --cached --quiet; then exit 0; fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -q -m "flake.lock"
-          git push -q
