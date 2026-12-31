@@ -1,7 +1,7 @@
 {
   "luoke-engine": {
-    "version": "0.1.11",
-    "url": "https://github.com/luokelabs/luoke-engine/releases/download/v0.1.11/luoke-engine-0.1.11-macos-arm64.tar.gz",
-    "sha256": "da1031883a10d2fb9b7b87b7d48297dec18555f4d9cd9dd16457f9c46e1c4fab"
+    "version": "0.1.13",
+    "url": "https://github.com/luokelabs/luoke-engine/releases/download/v0.1.13/luoke-engine-0.1.13-macos-arm64.tar.gz",
+    "sha256": "eb665ba3887c4e0eb1faf7af94d73d5d192443336711957ffd69c61fb832ee3d"
   }
 }
